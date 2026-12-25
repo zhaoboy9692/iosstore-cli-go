@@ -1,0 +1,27 @@
+# Go build & test artifacts
+/iosstore-cli
+/cmd/iosstore-cli/cli
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.*
+
+# Local state, samples & decrypted outputs
+*.ipa
+*.fpauth
+*.sidb
+*.pb
+*.n123
+.iosstore-cli/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/

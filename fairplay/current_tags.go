@@ -1,0 +1,166 @@
+package fairplay
+
+import (
+	"context"
+
+	"iosstore/core"
+)
+
+// SemanticTags are the 44 serialized tag names in codebook order.
+var SemanticTags = [44]string{
+	"sean", "vers", "grup", "head", "guid", "user", "sess", "key ", "valu", "type", "salt", "iviv",
+	"sign", "tail", "itgr", "rand", "usag", "flur", "dong", "dval", "dtyp", "dsal", "dgui", "rbag",
+	"time", "cfid", "poli", "leew", "dirs", "dstg", "filt", "base", "suff", "poli", "rtal", "rori",
+	"rwri", "gval", "dval", "qhtz", "hi32", "drml", "mpos", "dmid",
+}
+
+// Codebook holds the serialized tag words in SemanticTags order.
+type Codebook struct {
+	Words [44]uint32
+}
+
+// Wipe zeroes the codebook words.
+func (c *Codebook) Wipe() {
+	if c != nil {
+		secureZeroWords(c.Words[:])
+	}
+}
+
+func secureZeroWords(words []uint32) {
+	for i := range words {
+		words[i] = 0
+	}
+}
+
+var kTagSubstitution = [256]uint8{
+	0xa4, 0x24, 0xf0, 0xde, 0x86, 0x8b, 0x16, 0xbb, 0x27, 0x32, 0x0b, 0xfa, 0x76, 0x4b, 0xdb, 0x43,
+	0x6b, 0x41, 0x2a, 0x8d, 0x19, 0xb6, 0x97, 0x98, 0x13, 0xa5, 0xb3, 0x71, 0x09, 0x69, 0x83, 0x3c,
+	0x77, 0x89, 0x08, 0xbe, 0x40, 0xbf, 0x5b, 0xda, 0xdd, 0x9e, 0x9b, 0x46, 0x51, 0x3d, 0xeb, 0x90,
+	0x0d, 0x88, 0xab, 0xe6, 0xfd, 0xc3, 0x54, 0xae, 0x0f, 0x20, 0x60, 0x96, 0x95, 0xf9, 0x56, 0x8e,
+	0xad, 0xb4, 0x6c, 0xed, 0x36, 0x4d, 0xc6, 0x68, 0xf1, 0x9f, 0x3a, 0x50, 0x58, 0xe3, 0x17, 0x1d,
+	0x1c, 0xd9, 0x1e, 0x5a, 0x3e, 0x39, 0xe7, 0xb2, 0xc2, 0xe9, 0x48, 0xc7, 0x63, 0x21, 0x52, 0x2f,
+	0xd3, 0xe0, 0x37, 0x38, 0xea, 0x14, 0xb0, 0xa1, 0x00, 0x5e, 0x8a, 0xd6, 0x57, 0x6e, 0x79, 0x87,
+	0x78, 0x1f, 0x6f, 0xc4, 0x93, 0x30, 0x23, 0x2c, 0x2b, 0xc5, 0x22, 0xfc, 0x2d, 0x35, 0xe8, 0xa3,
+	0x81, 0x8f, 0x45, 0x73, 0xe5, 0xf8, 0x44, 0x7f, 0xb7, 0x92, 0x0a, 0xe4, 0xc0, 0x74, 0xf2, 0x4c,
+	0x9a, 0xce, 0xb5, 0x7b, 0x6a, 0xcd, 0x7c, 0x94, 0x75, 0xf4, 0xbd, 0xcb, 0x64, 0x66, 0x62, 0xbc,
+	0xb9, 0x6d, 0x05, 0xc9, 0xdc, 0xef, 0xca, 0xf7, 0x72, 0xd1, 0x03, 0x5f, 0xcf, 0xfe, 0x18, 0xaf,
+	0xd7, 0xdf, 0xe1, 0x82, 0xe2, 0xc1, 0x61, 0x34, 0xa8, 0x85, 0x2e, 0x9d, 0x53, 0x07, 0xfb, 0x33,
+	0x55, 0xaa, 0x0e, 0x26, 0x5c, 0x25, 0x9c, 0xa7, 0x10, 0x80, 0x1a, 0xcc, 0xd5, 0x29, 0xc8, 0xa6,
+	0xf6, 0x7d, 0x5d, 0xf5, 0x04, 0x47, 0x4e, 0x49, 0x70, 0xd8, 0xa2, 0xd2, 0xd4, 0x3b, 0x67, 0x28,
+	0x0c, 0x31, 0x4a, 0x06, 0x3f, 0x99, 0x12, 0xec, 0xac, 0x11, 0xa0, 0xd0, 0x01, 0x4f, 0x91, 0x59,
+	0xb8, 0x02, 0x7a, 0xa9, 0xb1, 0xba, 0x8c, 0x15, 0x1b, 0x7e, 0x65, 0xee, 0x84, 0xff, 0xf3, 0x42,
+}
+
+func rotl8(value uint8, shift uint32) uint8 {
+	shift &= 7
+	if shift == 0 {
+		return value
+	}
+	return uint8(value<<shift) | uint8(value>>(8-shift))
+}
+
+func rotr8(value uint8, shift uint32) uint8 {
+	shift &= 7
+	if shift == 0 {
+		return value
+	}
+	return uint8(value>>shift) | uint8(value<<(8-shift))
+}
+
+func tagMixStep(state []byte, iteration int) {
+	i := iteration & 255
+	switch state[i] & 3 {
+	case 0:
+		x := uint32(state[i])
+		y := uint32(state[(5*i+8)&255])
+		x2 := x * x
+		y2 := y * y
+		p := y + 231*x*y2 + x2*y2*y + 11*x2*x*y2*y2*y + 117*x2*x2*x
+		r := uint32(int32(p) % 599)
+		index := uint8(r*129 + 201)
+		state[i] = kTagSubstitution[index] ^ 0x1b
+	case 1:
+		x := (uint32(state[i]) << 8) | uint32(state[(i+3)&255])
+		y := (uint32(state[(i+5)&255]) << 8) | uint32(state[(i+9)&255])
+		x2 := x * x
+		y2 := y * y
+		n := uint32(0x7e0d) + 0xf707*x*y2*y2*y + 0xa14b*x2*x2*x*y
+		state[i] = uint8(int32(n) % 0xf6eb)
+	default:
+		if state[i]&3 == 2 {
+			state[i] = uint8(21 - 5*uint32(kTagSubstitution[state[i]]^0x1b))
+			state[i] = uint8((uint32(state[i]) ^ uint32(state[(i+11)&255])) + 1)
+		}
+		state[i] = rotr8(state[i], uint32(state[(i+1)&255]))
+		p := (uint32(state[i]) << 24) | (uint32(state[(i+17)&255]) << 16) |
+			(uint32(state[(2*i)&255]) << 8) | uint32(state[(i*i+17)&255])
+		x := p + ((p << 3) ^ (p >> 5))
+		y := x >> 8
+		z := x >> 16
+		y2 := y * y
+		z2 := z * z
+		state[i] = uint8(x*x*x + y2*y2*y + z2*z2*z2*z + z)
+	}
+}
+
+// GenerateCodebook constructs the hardware-dependent tag codebook.
+func GenerateCodebook(ctx context.Context, hardware []byte) (Codebook, error) {
+	if len(hardware) != 6 {
+		return Codebook{}, core.NewError("tag constructor requires a six-byte hardware identity")
+	}
+	if err := core.CheckOp(ctx); err != nil {
+		return Codebook{}, err
+	}
+	var state [256]byte
+	for i := 0; i < 256; i++ {
+		q := i / 6
+		r := i % 6
+		shift := uint32(((q ^ ((q & 2) << 1)) + 5*q*r) & 7)
+		state[i] = rotl8(hardware[r], shift)
+	}
+	iterations := 2569 + 256*int(hardware[3]%7)
+	for iteration := 0; iteration < iterations; iteration++ {
+		if err := core.CheckOp(ctx); err != nil {
+			return Codebook{}, err
+		}
+		tagMixStep(state[:], iteration)
+	}
+	tagKey := [16]byte{0x8c, 0x92, 0x0e, 0x14, 0x8b, 0x4f, 0x48, 0xa6,
+		0x2f, 0x8a, 0x54, 0x97, 0x95, 0x23, 0x38, 0xcd}
+	block, err := core.NewAESCipher(tagKey[:])
+	if err != nil {
+		return Codebook{}, err
+	}
+	var chain [16]byte
+	for i := 0; i < 16; i++ {
+		chain[i] = uint8(i)
+	}
+	for offset := 0; offset < 256; offset += 16 {
+		if err := core.CheckOp(ctx); err != nil {
+			return Codebook{}, err
+		}
+		chunk := state[offset : offset+16]
+		for i := 0; i < 16; i++ {
+			chunk[i] ^= chain[i]
+		}
+		var out [16]byte
+		block.Encrypt(out[:], chunk)
+		copy(chunk, out[:])
+		copy(chain[:], chunk)
+	}
+	var result Codebook
+	for i := 0; i < 44; i++ {
+		value := core.BE32(state[4*i:])*0x75f58395 + 0x84bed201
+		for j := 0; j < i; j++ {
+			if result.Words[j] == value {
+				core.SecureZero(state[:])
+				core.SecureZero(chain[:])
+				return Codebook{}, core.NewError("ambiguous tag constructor codebook")
+			}
+		}
+		result.Words[i] = value
+	}
+	core.SecureZero(state[:])
+	core.SecureZero(chain[:])
+	return result, nil
+}

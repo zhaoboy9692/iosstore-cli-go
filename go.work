@@ -1,0 +1,11 @@
+go 1.25
+
+use (
+	./adi
+	./cmd/iosstore-cli
+	./core
+	./engine
+	./fairplay
+	./sap
+	./store
+)
