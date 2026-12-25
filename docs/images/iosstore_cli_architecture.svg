@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B1120"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="goGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#00ADD8"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="stdGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="110%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#000000" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="675" fill="url(#bg)" rx="16"/>
+
+  <!-- Subtle Grid -->
+  <g stroke="#1E293B" stroke-width="1" opacity="0.45">
+    <line x1="0" y1="135" x2="1200" y2="135"/>
+    <line x1="0" y1="270" x2="1200" y2="270"/>
+    <line x1="0" y1="405" x2="1200" y2="405"/>
+    <line x1="0" y1="540" x2="1200" y2="540"/>
+  </g>
+
+  <!-- Title -->
+  <text x="600" y="62" text-anchor="middle" fill="#F8FAFC" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif" font-size="30" font-weight="700">iosstore-cli — 100% 纯 Go 零模拟架构全景</text>
+  <text x="600" y="94" text-anchor="middle" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="16">CGO_ENABLED=0 · 7.4 MB 单文件 · 0 模拟器 · 0 嵌入二进制 · macOS / Linux / Windows</text>
+
+  <!-- Top Layer: CLI -->
+  <g filter="url(#shadow)">
+    <rect x="200" y="122" width="800" height="72" rx="12" fill="#0F172A" stroke="url(#goGrad)" stroke-width="2"/>
+    <text x="600" y="153" text-anchor="middle" fill="#38BDF8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="20" font-weight="700">cmd/iosstore-cli  +  engine  +  store</text>
+    <text x="600" y="179" text-anchor="middle" fill="#CBD5E1" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="14">login (2FA) · versions · download · export-auth · import-auth · decrypt · inspect (--json)</text>
+  </g>
+
+  <!-- Connectors Top -> Middle -->
+  <g stroke="#38BDF8" stroke-width="2" opacity="0.8">
+    <line x1="300" y1="194" x2="175" y2="236"/>
+    <line x1="480" y1="194" x2="458" y2="236"/>
+    <line x1="720" y1="194" x2="742" y2="236"/>
+    <line x1="900" y1="194" x2="1025" y2="236"/>
+  </g>
+
+  <!-- Middle Layer: 4 Crypto Pillars -->
+  <!-- Card 1: SAP v200 -->
+  <g filter="url(#shadow)">
+    <rect x="48" y="238" width="256" height="232" rx="14" fill="#0F172A" stroke="#38BDF8" stroke-width="1.5"/>
+    <rect x="48" y="238" width="256" height="44" rx="14" fill="#0284C7" opacity="0.22"/>
+    <text x="176" y="266" text-anchor="middle" fill="#38BDF8" font-family="ui-monospace, Menlo, monospace" font-size="18" font-weight="700">sap (SAP v200)</text>
+    <text x="68" y="310" fill="#E2E8F0" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="14">• ASN.1 / DER 证书链校验</text>
+    <text x="68" y="340" fill="#E2E8F0" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="14">• Step-1 MT19937 + RSA 握手</text>
+    <text x="68" y="370" fill="#E2E8F0" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="14">• Step-2 标准 AES-128 解密</text>
+    <text x="68" y="400" fill="#E2E8F0" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="14">• 501B ActionSignature 签名</text>
+    <text x="68" y="444" fill="#7DD3FC" font-family="ui-monospace, Menlo, monospace" font-size="12">CRT + GF(2) + SHA-1 + AES</text>
+  </g>
+
+  <!-- Card 2: ADI -->
+  <g filter="url(#shadow)">
+    <rect x="330" y="238" width="256" height="232" rx="14" fill="#0F172A" stroke="#2DD4BF" stroke-width="1.5"/>
+    <rect x="330" y="238" width="256" height="44" rx="14" fill="#0D9488" opacity="0.22"/>
+    <text x="458" y="266" text-anchor="middle" fill="#2DD4BF" font-family="ui-monospace, Menlo, monospace" font-size="18" font-weight="700">adi (CoreADI)</text>
+    <text x="350" y="310" fill="#E2E8F0" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="14">• Start / EndProvisioning</text>
+    <text x="350" y="340" fill="#E2E8F0" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="14">• 在线 Synchronize (0-diff)</text>
+    <text x="350" y="370" fill="#E2E8F0" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="14">• 任意 f2 (492..516B) adi.pb</text>
+    <text x="350" y="400" fill="#E2E8F0" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="14">• X-Apple-AMD / AMD-M</text>
+    <text x="350" y="444" fill="#5EEAD4" font-family="ui-monospace, Menlo, monospace" font-size="12">Dual-AES + MD5 + SHA-1/256</text>
+  </g>
+
+  <!-- Card 3: KBSync -->
+  <g filter="url(#shadow)">
+    <rect x="614" y="238" width="256" height="232" rx="14" fill="#0F172A" stroke="#818CF8" stroke-width="1.5"/>
+    <rect x="614" y="238" width="256" height="44" rx="14" fill="#4F46E5" opacity="0.24"/>
+    <text x="742" y="266" text-anchor="middle" fill="#A5B4FC" font-family="ui-monospace, Menlo, monospace" font-size="18" font-weight="700">fairplay (KBSync)</text>
+    <text x="634" y="310" fill="#E2E8F0" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="14">• 212B 零模拟实时生成</text>
+    <text x="634" y="340" fill="#E2E8F0" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="14">• PrimA + MD5 + AES-ECB KDF</text>
+    <text x="634" y="370" fill="#E2E8F0" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="14">• 176B 标准 AES-128-CBC</text>
+    <text x="634" y="400" fill="#E2E8F0" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="14">• 20B 标准 HMAC-SHA1</text>
+    <text x="634" y="444" fill="#C7D2FE" font-family="ui-monospace, Menlo, monospace" font-size="12">直连 ent/download 主通道</text>
+  </g>
+
+  <!-- Card 4: FairPlay Decrypt -->
+  <g filter="url(#shadow)">
+    <rect x="896" y="238" width="256" height="232" rx="14" fill="#0F172A" stroke="#34D399" stroke-width="1.5"/>
+    <rect x="896" y="238" width="256" height="44" rx="14" fill="#059669" opacity="0.24"/>
+    <text x="1024" y="266" text-anchor="middle" fill="#34D399" font-family="ui-monospace, Menlo, monospace" font-size="18" font-weight="700">fairplay (Decrypt)</text>
+    <text x="916" y="310" fill="#E2E8F0" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="14">• export-auth 导出 .fpauth</text>
+    <text x="916" y="340" fill="#E2E8F0" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="14">• 纯 Go IORegistry 烧录 MAC</text>
+    <text x="916" y="370" fill="#E2E8F0" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="14">• SINF 密钥恢复 + 离线脱壳</text>
+    <text x="916" y="400" fill="#E2E8F0" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="14">• CodeDirectory 全页哈希校验</text>
+    <text x="916" y="444" fill="#6EE7B7" font-family="ui-monospace, Menlo, monospace" font-size="12">cryptid=0 · 零硬件离线解密</text>
+  </g>
+
+  <!-- Connectors Middle -> Bottom -->
+  <g stroke="#64748B" stroke-width="2" stroke-dasharray="4 4">
+    <line x1="176" y1="470" x2="176" y2="516"/>
+    <line x1="458" y1="470" x2="458" y2="516"/>
+    <line x1="742" y1="470" x2="742" y2="516"/>
+    <line x1="1024" y1="470" x2="1024" y2="516"/>
+  </g>
+
+  <!-- Bottom Layer: Go Stdlib -->
+  <g filter="url(#shadow)">
+    <rect x="48" y="518" width="1104" height="106" rx="14" fill="url(#stdGrad)" stroke="#334155" stroke-width="1.5"/>
+    <text x="600" y="556" text-anchor="middle" fill="#F8FAFC" font-family="ui-monospace, Menlo, monospace" font-size="19" font-weight="700">Go 1.25 Standard Library Only  (core)</text>
+    <text x="600" y="586" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, Menlo, monospace" font-size="14">crypto/aes · crypto/cipher · crypto/md5 · crypto/sha1 · crypto/sha256 · crypto/hmac · crypto/rsa · encoding/binary</text>
+    <text x="600" y="610" text-anchor="middle" fill="#34D399" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="13">0 CGO · 0 ARM64 解释器 · 0 DAG 虚拟机 · 0 //go:embed 二进制文件 · 0 闭源框架下载</text>
+  </g>
+</svg>
