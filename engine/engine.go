@@ -256,6 +256,37 @@ func accountOrNull() (core.JSON, error) {
 	return store.AccountJSON(account), nil
 }
 
+func gsaPhoneJSON(p store.GSATrustedPhone) core.JSON {
+	return core.JSONObjectValue(
+		core.JSONMember{Key: "id", Value: core.JSONIntValue(int64(p.ID))},
+		core.JSONMember{Key: "numberWithDialCode", Value: core.JSONStringValue(p.NumberWithDialCode)},
+		core.JSONMember{Key: "obfuscatedNumber", Value: core.JSONStringValue(p.ObfuscatedNumber)},
+		core.JSONMember{Key: "lastTwoDigits", Value: core.JSONStringValue(p.LastTwoDigits)},
+		core.JSONMember{Key: "pushMode", Value: core.JSONStringValue(p.PushMode)},
+		core.JSONMember{Key: "nonFTEU", Value: core.JSONBoolValue(p.NonFTEU)},
+	)
+}
+
+func gsaSMSResultJSON(res store.GSASMSDispatchResult) core.JSON {
+	phones := make([]core.JSON, 0, len(res.TrustedPhones))
+	for _, p := range res.TrustedPhones {
+		phones = append(phones, gsaPhoneJSON(p))
+	}
+	phoneVal := core.JSONNullValue()
+	if res.Phone != nil {
+		phoneVal = gsaPhoneJSON(*res.Phone)
+	}
+	return core.JSONObjectValue(
+		core.JSONMember{Key: "sessionId", Value: core.JSONStringValue(res.SessionID)},
+		core.JSONMember{Key: "email", Value: core.JSONStringValue(res.Email)},
+		core.JSONMember{Key: "requires2fa", Value: core.JSONBoolValue(res.Requires2FA)},
+		core.JSONMember{Key: "sent", Value: core.JSONBoolValue(res.Sent)},
+		core.JSONMember{Key: "mode", Value: core.JSONStringValue(res.Mode)},
+		core.JSONMember{Key: "phone", Value: phoneVal},
+		core.JSONMember{Key: "trustedPhones", Value: core.JSONArrayValue(phones...)},
+	)
+}
+
 func dispatch(method string, args core.JSON, id int64, emit Emit) (core.JSON, error) {
 	switch method {
 	case "environmentStatus":
@@ -271,6 +302,61 @@ func dispatch(method string, args core.JSON, id int64, emit Emit) (core.JSON, er
 				return core.JSON{}, err
 			}
 			account, err := store.Login(ctx, core.TrimASCII(jsonText(args, "email")), jsonText(args, "password"), core.TrimASCII(jsonText(args, "code")))
+			if err != nil {
+				return core.JSON{}, err
+			}
+			return store.AccountJSON(account), nil
+		})
+	case "smsPhones":
+		return runOperation(id, emit, func(ctx context.Context) (core.JSON, error) {
+			if err := core.EnterStage(ctx, core.StageAuthenticating); err != nil {
+				return core.JSON{}, err
+			}
+			res, err := store.SendLoginSMSCode(
+				ctx,
+				core.TrimASCII(jsonText(args, "email")),
+				jsonText(args, "password"),
+				0,
+				core.TrimASCII(jsonText(args, "mode")),
+				true,
+			)
+			if err != nil {
+				return core.JSON{}, err
+			}
+			return gsaSMSResultJSON(res), nil
+		})
+	case "sendSmsCode":
+		return runOperation(id, emit, func(ctx context.Context) (core.JSON, error) {
+			if err := core.EnterStage(ctx, core.StageAuthenticating); err != nil {
+				return core.JSON{}, err
+			}
+			res, err := store.SendLoginSMSCode(
+				ctx,
+				core.TrimASCII(jsonText(args, "email")),
+				jsonText(args, "password"),
+				int(jsonNumber(args, "phoneId")),
+				core.TrimASCII(jsonText(args, "mode")),
+				false,
+			)
+			if err != nil {
+				return core.JSON{}, err
+			}
+			return gsaSMSResultJSON(res), nil
+		})
+	case "completeSmsLogin":
+		return runOperation(id, emit, func(ctx context.Context) (core.JSON, error) {
+			if err := core.EnterStage(ctx, core.StageAuthenticating); err != nil {
+				return core.JSON{}, err
+			}
+			account, err := store.CompleteLoginWithSMSCode(
+				ctx,
+				core.TrimASCII(jsonText(args, "sessionId")),
+				core.TrimASCII(jsonText(args, "email")),
+				jsonText(args, "password"),
+				int(jsonNumber(args, "phoneId")),
+				core.TrimASCII(jsonText(args, "code")),
+				core.TrimASCII(jsonText(args, "mode")),
+			)
 			if err != nil {
 				return core.JSON{}, err
 			}

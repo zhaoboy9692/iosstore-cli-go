@@ -24,14 +24,14 @@
 
 ## Overview
 
-`iosstore-cli` is a standalone command-line tool built **entirely with the Go standard library** (`CGO_ENABLED=0`, ~7.4 MB single binary). It implements the complete iOS App Store authentication, signing, download, and offline FairPlay IPA decryption workflow without requiring any C bindings, closed-source framework downloads, or ARM64 emulators.
+`iosstore-cli` is a standalone command-line tool built **entirely with the Go standard library** (`CGO_ENABLED=0`, ~7.7 MB single binary). It implements the complete iOS App Store authentication, signing, download, and offline FairPlay IPA decryption workflow without requiring any C bindings, closed-source framework downloads, or ARM64 emulators.
 
 ## Key Features
 
 - **100% Pure Go & Zero CGO**: Depends exclusively on the Go standard library — no emulators, no bytecode VMs, no embedded `.bin`/`.zlib` blobs, and zero runtime framework downloads.
 - **Cross-Platform Single Binary**: Prebuilt releases and `CGO_ENABLED=0` builds for **macOS (Apple Silicon & Intel)**, **Linux (amd64 & arm64)**, and **Windows (amd64 & arm64)**.
 - **Complete App Store Protocol Stack**:
-  - Apple ID login (with 2FA support), account status, and logout;
+  - Apple ID login with **pure-Go native SMS / Voice 2FA** (GrandSlam SRP-6a + `DSID=-2` CoreADI provisioning + interactive trusted phone picker by ID or last 2 digits + PET exchange), trusted-device 2FA, account status, and logout;
   - Pure-Go **Apple SAP v200** certificate verification, handshake, and action signature generation;
   - Pure-Go **Apple ADI** device provisioning (`StartProvisioning` / `EndProvisioning`), online `Synchronize`, arbitrary valid `f2` (`492..516B`) `adi.pb` unpacking, and `X-Apple-AMD` / `X-Apple-AMD-M` generation;
   - Pure-Go **212-byte FairPlay KBSync** generator (`AES-128-ECB` + `MD5` + `AES-128-CBC` + `HMAC-SHA1`) supporting `ent/download` and standard download endpoints;
@@ -99,6 +99,11 @@ All commands support `--json` for machine-readable output.
 
 # Sign in to Apple ID (password can also be passed via IOSSTORE_PASSWORD or interactive prompt)
 ./iosstore-cli login <apple-id> --password <password> --code <2fa-code>
+
+# Native SMS / Voice 2FA login (lists trusted phones with last 2 digits when multiple exist)
+./iosstore-cli login <apple-id> --list-phones
+./iosstore-cli login <apple-id> --sms
+./iosstore-cli login <apple-id> --sms --phone-id 1 --sms-mode sms
 ./iosstore-cli account
 
 # List available versions and download an IPA (auto-acquires free app licenses)

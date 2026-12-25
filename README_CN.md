@@ -24,14 +24,14 @@
 
 ## 项目简介
 
-`iosstore-cli` 是一个**完全基于 Go 标准库构建**（`CGO_ENABLED=0`，单文件仅约 7.4 MB）的独立命令行工具。它在不依赖任何 C 动态库、闭源框架镜像或 ARM64 指令模拟器的前提下，完整实现了 iOS App Store 登录、签名、下载与 FairPlay 离线解密全流程。
+`iosstore-cli` 是一个**完全基于 Go 标准库构建**（`CGO_ENABLED=0`，单文件仅约 7.7 MB）的独立命令行工具。它在不依赖任何 C 动态库、闭源框架镜像或 ARM64 指令模拟器的前提下，完整实现了 iOS App Store 登录、签名、下载与 FairPlay 离线解密全流程。
 
 ## 核心特性
 
 - **100% 纯 Go 零 CGO**：仅依赖 Go 标准库，零指令模拟器、零字节码虚拟机、零 `.bin`/`.zlib` 嵌入资产、运行期 0 闭源框架下载。
 - **全平台单文件交付**：提供 **macOS（Apple Silicon / Intel）**、**Linux（amd64 / arm64）**、**Windows（amd64 / arm64）** 六平台预编译发行包。
 - **App Store 完整协议栈支持**：
-  - 账号登录（支持双因素认证 2FA）、状态查询与注销；
+  - 账号登录（支持**纯 Go 原生短信/语音 2FA**：GrandSlam SRP-6a + `DSID=-2` CoreADI 注册 + 多手机号按编号或尾号后 2 位交互选择 + 完整 PET 换票，以及受信任设备弹窗 2FA）、状态查询与注销；
   - 纯 Go **Apple SAP v200** 证书链校验、在线握手与动作签名；
   - 纯 Go **Apple ADI** 设备认证（在线 `StartProvisioning` / `EndProvisioning` / `Synchronize`、任意合法 `f2` 布局 `492..516B` 的 `adi.pb` 解包与 `X-Apple-AMD` / `X-Apple-AMD-M` 计算）；
   - 纯 Go **212 字节 FairPlay KBSync** 生成（标准 `AES-128-ECB` + `MD5` + `AES-128-CBC` + `HMAC-SHA1`，支持 `ent/download` 与标准下载通道）；
@@ -99,6 +99,11 @@ go test -race ./core ./adi ./sap ./fairplay ./store ./engine ./cmd/iosstore-cli
 
 # 登录 Apple ID（密码也支持通过 IOSSTORE_PASSWORD 环境变量或交互输入）
 ./iosstore-cli login <apple-id> --password <password> --code <2fa-code>
+
+# 原生短信/语音 2FA 登录（多手机号自动列出尾号后 2 位，可直接输编号或尾号后 2 位选择）
+./iosstore-cli login <apple-id> --list-phones
+./iosstore-cli login <apple-id> --sms
+./iosstore-cli login <apple-id> --sms --phone-id 1 --sms-mode sms
 ./iosstore-cli account
 
 # 查询历史版本并下载 IPA（免费应用自动获取许可）

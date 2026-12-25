@@ -42,6 +42,9 @@ const (
 	sfCpimLen            = 260
 	sfDeviceIDLen        = 16
 	sfSpimHardConstraint = uint32(0xED9281D8)
+	// GSADSIDArg is the 64-bit two's-complement DSID (-2) used by GrandSlam /
+	// Anisette MidService provisioning (whereas App Store AMD uses -1).
+	GSADSIDArg uint64 = ^uint64(1)
 )
 
 // Static CoreADI StartProvisioning cryptographic constants recovered from libCoreADI.so.
@@ -202,6 +205,7 @@ func sfBuildCPIMCore(
 	sessDigest [32]byte,
 	n2 [32]byte,
 	serN1Tail40 [40]byte,
+	dsid uint64,
 	timeSec int64,
 ) (cpim []byte, serN1 [60]byte, err error) {
 	// 1. Device-bound serN1[0:20] = AES-128-ECB-Enc(sfKN1, SHA1(out2[0:18])[0:16]) || SHA1[16:20].
@@ -234,7 +238,7 @@ func sfBuildCPIMCore(
 	binary.BigEndian.PutUint32(plain[36:40], 32)
 	copy(plain[40:72], sessDigest[:])
 	copy(plain[72:132], serN1[:])
-	binary.BigEndian.PutUint64(plain[132:140], ^uint64(0))
+	binary.BigEndian.PutUint64(plain[132:140], dsid)
 	binary.BigEndian.PutUint32(plain[140:144], uint32(timeSec))
 
 	// 3. Extract 11 Dual-AES round keys from spim[8:248] and CBC-encrypt plain144 with IV=nonce.
@@ -283,15 +287,21 @@ func StartProvisioningPure(spim []byte, deviceID [16]byte, seeds [5]uint32, time
 	return session, cpim, err
 }
 
-// StartProvisioningWithSessionPure runs StartProvisioningPure and also exports
-// the typed session state consumed by EndProvisioningPure.
+// StartProvisioningWithSessionPure runs StartProvisioningPure (Store DSID=-1)
+// and also exports the typed session state consumed by EndProvisioningPure.
 func StartProvisioningWithSessionPure(spim []byte, deviceID [16]byte, seeds [5]uint32, timeSec int64) (session uint32, cpim []byte, provSession *ADIProvisionSession, err error) {
+	return StartProvisioningWithDSIDAndSessionPure(spim, deviceID, StoreDSIDArg, seeds, timeSec)
+}
+
+// StartProvisioningWithDSIDAndSessionPure runs StartProvisioningPure for an
+// explicit DSID domain (e.g. StoreDSIDArg=-1 or GSADSIDArg=-2).
+func StartProvisioningWithDSIDAndSessionPure(spim []byte, deviceID [16]byte, dsid uint64, seeds [5]uint32, timeSec int64) (session uint32, cpim []byte, provSession *ADIProvisionSession, err error) {
 	if err := verifyStartSpimShape(spim); err != nil {
 		return 0, nil, nil, err
 	}
 
 	session, nonce, sessDigest, n2, serN1Tail40, _, _, mtState := sfDeriveSessionEntropy(seeds)
-	cpim, serN1, err := sfBuildCPIMCore(spim, deviceID, nonce, sessDigest, n2, serN1Tail40, timeSec)
+	cpim, serN1, err := sfBuildCPIMCore(spim, deviceID, nonce, sessDigest, n2, serN1Tail40, dsid, timeSec)
 	if err != nil {
 		return 0, nil, nil, err
 	}
@@ -316,6 +326,12 @@ func StartProvisioningRandomPure(spim []byte, deviceID [16]byte) (session uint32
 // StartProvisioningRandomWithSessionPure generates 5 random uint32 seeds and
 // returns both CPIM and the typed session state required by EndProvisioningPure.
 func StartProvisioningRandomWithSessionPure(spim []byte, deviceID [16]byte) (session uint32, cpim []byte, provSession *ADIProvisionSession, err error) {
+	return StartProvisioningRandomWithDSIDAndSessionPure(spim, deviceID, StoreDSIDArg)
+}
+
+// StartProvisioningRandomWithDSIDAndSessionPure generates 5 random uint32 seeds
+// for an explicit DSID domain (e.g. StoreDSIDArg=-1 or GSADSIDArg=-2).
+func StartProvisioningRandomWithDSIDAndSessionPure(spim []byte, deviceID [16]byte, dsid uint64) (session uint32, cpim []byte, provSession *ADIProvisionSession, err error) {
 	var buf [20]byte
 	if _, err := io.ReadFull(rand.Reader, buf[:]); err != nil {
 		return 0, nil, nil, fmt.Errorf("adi start pure: crypto/rand: %w", err)
@@ -324,5 +340,5 @@ func StartProvisioningRandomWithSessionPure(spim []byte, deviceID [16]byte) (ses
 	for i := range seeds {
 		seeds[i] = binary.LittleEndian.Uint32(buf[i*4 : i*4+4])
 	}
-	return StartProvisioningWithSessionPure(spim, deviceID, seeds, time.Now().Unix())
+	return StartProvisioningWithDSIDAndSessionPure(spim, deviceID, dsid, seeds, time.Now().Unix())
 }

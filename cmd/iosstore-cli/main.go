@@ -27,7 +27,7 @@ import (
 	"iosstore/fairplay"
 )
 
-var kVersion = "1.2.0"
+var kVersion = "1.3.0"
 
 const kOperation = int64(1)
 
@@ -40,9 +40,9 @@ const usageTemplate = "iosstore-cli %s — App Store 下载 + FairPlay 离线解
 	"  env                         查看运行环境（Go 运行时 / 设备标识 / 纯 Go SAP·ADI 状态 / FairPlay 授权状态）\n" +
 	"  prepare [--no-verify]       检查 Go 运行时、设备标识与纯 Go SAP/ADI 就绪状态；默认再本地检查 SAP/ADI 会话\n" +
 	"                              （--no-verify 跳过 SAP/ADI 检查；本地检查不等同于 Apple 服务器验证）\n" +
-	"  login <apple-id> [--password P] [--code C]\n" +
+	"  login <apple-id> [--password P] [--code C] [--sms] [--phone-id ID] [--sms-mode sms|voice] [--list-phones]\n" +
 	"                              登录 Apple ID；密码也可放在 IOSSTORE_PASSWORD 或交互输入，\n" +
-	"                              遇到两步验证时用 --code 或交互输入验证码\n" +
+	"                              遇到两步验证时用 --code、--sms 主动发短信验证码或交互输入（交互提示输入 sms 可触发短信）\n" +
 	"  sign <message> | --data FILE\n" +
 	"                              用 Apple SAP 签名会话对给定字节签名（返回 base64/hex），\n" +
 	"                              便于分析 X-Apple-ActionSignature 的结构\n" +
@@ -87,6 +87,8 @@ type Options struct {
 	noPurchase bool
 	replace    bool
 	force      bool
+	sms        bool
+	listPhones bool
 }
 
 func (o *Options) value(key, fallback string) string {
@@ -111,7 +113,8 @@ func (e *missingOptionValueError) Error() string { return "选项 " + e.Option +
 
 var valueOptions = []string{
 	"--state", "--cache", "--mac", "--passphrase",
-	"--password", "--code", "--out", "-o", "--output", "--version",
+	"--password", "--code", "--phone-id", "--sms-mode",
+	"--out", "-o", "--output", "--version",
 	"--report", "--page", "--limit", "--app-id",
 	"--bundle-id", "--data", "--authorization",
 	"--sidb", "--hardware-id", "--interface", "--verify",
@@ -119,7 +122,8 @@ var valueOptions = []string{
 
 var boolOptions = []string{
 	"--json", "--no-verify", "--no-purchase",
-	"--replace", "-f", "--force", "-h", "--help", "-V", "--version",
+	"--replace", "-f", "--force", "--sms", "--list-phones",
+	"-h", "--help", "-V", "--version",
 }
 
 func isIn(list []string, value string) bool {
@@ -159,6 +163,10 @@ func parseOptions(args []string) (*Options, error) {
 				options.replace = true
 			case "-f", "--force":
 				options.force = true
+			case "--sms":
+				options.sms = true
+			case "--list-phones":
+				options.listPhones = true
 			case "-h", "--help":
 				options.help = true
 			case "-V", "--version":
@@ -741,7 +749,7 @@ func execute(options *Options, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	if command == "login" {
 		if len(options.positional) < 2 {
-			fmt.Fprint(stderr, "用法: iosstore-cli login <apple-id> [--password P] [--code C]\n")
+			fmt.Fprint(stderr, "用法: iosstore-cli login <apple-id> [--password P] [--code C] [--sms] [--phone-id ID] [--sms-mode sms|voice] [--list-phones]\n")
 			return 2
 		}
 		email := options.positional[1]
@@ -762,12 +770,183 @@ func execute(options *Options, stdin io.Reader, stdout, stderr io.Writer) int {
 			fmt.Fprint(stderr, "密码为空\n")
 			return 2
 		}
+		defer func() {
+			passwordBytes := []byte(password)
+			for i := range passwordBytes {
+				passwordBytes[i] = 0
+			}
+		}()
+
+		smsMode := strings.ToLower(strings.TrimSpace(options.value("--sms-mode", "sms")))
+		if smsMode == "" {
+			smsMode = "sms"
+		}
+		phoneID := int64(0)
+		if rawPhoneID := strings.TrimSpace(options.value("--phone-id", "")); rawPhoneID != "" {
+			v, perr := strconv.ParseInt(rawPhoneID, 10, 64)
+			if perr != nil || v <= 0 {
+				fmt.Fprintf(stderr, "无效的 --phone-id: %s\n", rawPhoneID)
+				return 2
+			}
+			phoneID = v
+		}
+
+		if options.listPhones {
+			smsArgs := core.JSONObjectValue(
+				core.JSONMember{Key: "email", Value: core.JSONStringValue(email)},
+				core.JSONMember{Key: "password", Value: core.JSONStringValue(password)},
+				core.JSONMember{Key: "mode", Value: core.JSONStringValue(smsMode)},
+			)
+			res := callEngine("smsPhones", smsArgs, stderr)
+			if !res.Ok || options.json {
+				return printValue(options, "smsPhones", res, stdout, stderr)
+			}
+			phones, _ := res.Value.GetValue("trustedPhones").AsArray()
+			if len(phones) == 0 {
+				fmt.Fprintln(stdout, "未查到可用的受信任手机号。")
+				return 0
+			}
+			fmt.Fprintln(stdout, "可用受信任手机号:")
+			for _, p := range phones {
+				id, _ := p.GetValue("id").AsI64()
+				num := p.GetValue("numberWithDialCode").Str("")
+				if num == "" {
+					num = p.GetValue("obfuscatedNumber").Str("")
+				}
+				fmt.Fprintf(stdout, "  [%d] %s (%s)\n", id, num, p.GetValue("pushMode").Str("sms"))
+			}
+			return 0
+		}
+
+		sendSMS := func(selectedPhoneID int64) EngineResult {
+			smsArgs := core.JSONObjectValue(
+				core.JSONMember{Key: "email", Value: core.JSONStringValue(email)},
+				core.JSONMember{Key: "password", Value: core.JSONStringValue(password)},
+				core.JSONMember{Key: "phoneId", Value: core.JSONIntValue(selectedPhoneID)},
+				core.JSONMember{Key: "mode", Value: core.JSONStringValue(smsMode)},
+			)
+			return callEngine("sendSmsCode", smsArgs, stderr)
+		}
+
 		code := options.value("--code", "")
 		if code == "" {
 			if env := os.Getenv("IOSSTORE_2FA_CODE"); env != "" {
 				code = env
 			}
 		}
+
+		completeSMSLogin := func(sessionID string, selectedPhoneID int64, smsCode string) EngineResult {
+			return callEngine("completeSmsLogin", core.JSONObjectValue(
+				core.JSONMember{Key: "sessionId", Value: core.JSONStringValue(sessionID)},
+				core.JSONMember{Key: "email", Value: core.JSONStringValue(email)},
+				core.JSONMember{Key: "password", Value: core.JSONStringValue(password)},
+				core.JSONMember{Key: "phoneId", Value: core.JSONIntValue(selectedPhoneID)},
+				core.JSONMember{Key: "code", Value: core.JSONStringValue(smsCode)},
+				core.JSONMember{Key: "mode", Value: core.JSONStringValue(smsMode)},
+			), stderr)
+		}
+
+		choosePhoneID := func(currentID int64) int64 {
+			if currentID > 0 || !interactiveHook(stdin) {
+				return currentID
+			}
+			listRes := callEngine("smsPhones", core.JSONObjectValue(
+				core.JSONMember{Key: "email", Value: core.JSONStringValue(email)},
+				core.JSONMember{Key: "password", Value: core.JSONStringValue(password)},
+				core.JSONMember{Key: "mode", Value: core.JSONStringValue(smsMode)},
+			), stderr)
+			if !listRes.Ok {
+				return currentID
+			}
+			phones, _ := listRes.Value.GetValue("trustedPhones").AsArray()
+			if len(phones) == 0 {
+				return currentID
+			}
+			if len(phones) == 1 {
+				if id, ok := phones[0].GetValue("id").AsI64(); ok && id > 0 {
+					return id
+				}
+				return currentID
+			}
+			fmt.Fprintln(stderr, "检测到多个受信任手机号:")
+			for _, p := range phones {
+				id, _ := p.GetValue("id").AsI64()
+				num := p.GetValue("numberWithDialCode").Str("")
+				if num == "" {
+					num = p.GetValue("obfuscatedNumber").Str("")
+				}
+				last2 := p.GetValue("lastTwoDigits").Str("")
+				if last2 != "" && !strings.HasSuffix(num, last2) {
+					num = num + " (尾号 " + last2 + ")"
+				}
+				fmt.Fprintf(stderr, "  [%d] %s\n", id, num)
+			}
+			choice := strings.TrimSpace(promptHook("请选择编号或输入尾号后2位 (直接回车默认第一个): ", false, stdin, stderr))
+			if choice == "" {
+				if id, ok := phones[0].GetValue("id").AsI64(); ok && id > 0 {
+					return id
+				}
+				return currentID
+			}
+			// 先按精确 ID 匹配，再按尾号后 2 位匹配
+			for _, p := range phones {
+				id, _ := p.GetValue("id").AsI64()
+				if strconv.FormatInt(id, 10) == choice {
+					return id
+				}
+			}
+			for _, p := range phones {
+				id, _ := p.GetValue("id").AsI64()
+				if p.GetValue("lastTwoDigits").Str("") == choice {
+					return id
+				}
+			}
+			if v, perr := strconv.ParseInt(choice, 10, 64); perr == nil && v > 0 {
+				return v
+			}
+			return currentID
+		}
+
+		if options.sms && code == "" {
+			phoneID = choosePhoneID(phoneID)
+			smsRes := sendSMS(phoneID)
+			if !smsRes.Ok {
+				return printValue(options, "sendSmsCode", smsRes, stdout, stderr)
+			}
+			sessionID := smsRes.Value.GetValue("sessionId").Str("")
+			sentPhoneID, _ := smsRes.Value.GetValue("phone").GetValue("id").AsI64()
+			if sentPhoneID <= 0 {
+				sentPhoneID = phoneID
+			}
+			target := smsRes.Value.GetValue("phone").GetValue("numberWithDialCode").Str("")
+			if target == "" {
+				target = smsRes.Value.GetValue("phone").GetValue("obfuscatedNumber").Str("")
+			}
+			if !interactiveHook(stdin) {
+				if options.json {
+					return printValue(options, "sendSmsCode", smsRes, stdout, stderr)
+				}
+				fmt.Fprintf(stdout, "验证码已通过 %s 发送至 %s（请在交互终端运行 --sms 直接输入 6 位短信验证码完成登录）。\n", smsMode, target)
+				return 0
+			}
+			if !options.json {
+				fmt.Fprintf(stderr, "验证码已通过 %s 发送至 %s\n", smsMode, target)
+			}
+			var smsLoginRes EngineResult
+			for attempt := 0; attempt < 4; attempt++ {
+				smsCode := strings.TrimSpace(promptHook("Two-factor code: ", false, stdin, stderr))
+				if smsCode == "" {
+					return 2
+				}
+				smsLoginRes = completeSMSLogin(sessionID, sentPhoneID, smsCode)
+				if smsLoginRes.Ok {
+					return printValue(options, command, smsLoginRes, stdout, stderr)
+				}
+				fmt.Fprintf(stderr, "短信验证码校验失败: %s\n", smsLoginRes.ErrorValue.GetValue("detail").Str("请重试"))
+			}
+			return printValue(options, command, smsLoginRes, stdout, stderr)
+		}
+
 		var result EngineResult
 		for attempt := 0; attempt < 4; attempt++ {
 			args := core.JSONObjectValue(
@@ -786,20 +965,41 @@ func execute(options *Options, stdin io.Reader, stdout, stderr io.Writer) int {
 				fmt.Fprint(stderr, "验证码未被接受，请重新输入。\n")
 			}
 			if !interactiveHook(stdin) {
-				fmt.Fprint(stderr, "需要两步验证码：请通过 --code 或 IOSSTORE_2FA_CODE 提供\n")
+				fmt.Fprint(stderr, "需要两步验证码：请通过 --code / IOSSTORE_2FA_CODE 提供，或使用 --sms 触发短信验证码\n")
 				break
 			}
 			if !options.json {
-				fmt.Fprint(stderr, "If you did not receive a 2FA prompt, check that your Apple ID and password are correct.\n")
+				fmt.Fprint(stderr, "未收到设备弹窗可输入 sms 通过短信发送验证码，或直接输入 6 位验证码。\n")
 			}
-			code = promptHook("Two-factor code: ", false, stdin, stderr)
+			code = strings.TrimSpace(promptHook("Two-factor code (or 'sms'): ", false, stdin, stderr))
 			if code == "" {
 				break
 			}
-		}
-		passwordBytes := []byte(password)
-		for i := range passwordBytes {
-			passwordBytes[i] = 0
+			if strings.EqualFold(code, "sms") {
+				phoneID = choosePhoneID(phoneID)
+				smsRes := sendSMS(phoneID)
+				if !smsRes.Ok {
+					fmt.Fprintf(stderr, "发送短信验证码失败: %s\n", smsRes.ErrorValue.GetValue("detail").Str("unknown error"))
+					code = ""
+					continue
+				}
+				sessionID := smsRes.Value.GetValue("sessionId").Str("")
+				sentPhoneID, _ := smsRes.Value.GetValue("phone").GetValue("id").AsI64()
+				if sentPhoneID <= 0 {
+					sentPhoneID = phoneID
+				}
+				target := smsRes.Value.GetValue("phone").GetValue("numberWithDialCode").Str("")
+				if target == "" {
+					target = smsRes.Value.GetValue("phone").GetValue("obfuscatedNumber").Str("")
+				}
+				fmt.Fprintf(stderr, "短信验证码已发送至 %s\n", target)
+				smsCode := strings.TrimSpace(promptHook("Two-factor code: ", false, stdin, stderr))
+				if smsCode == "" {
+					break
+				}
+				result = completeSMSLogin(sessionID, sentPhoneID, smsCode)
+				break
+			}
 		}
 		return printValue(options, command, result, stdout, stderr)
 	}
