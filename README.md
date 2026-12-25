@@ -1,81 +1,128 @@
-# iosstore-cli
+<p align="center">
+  <img src="docs/images/iosstore_cli_cover_banner.jpg" alt="iosstore-cli banner" width="100%" />
+</p>
 
-纯 Go（`CGO_ENABLED=0`、零第三方 C 依赖、零模拟器）实现的 iOS App Store 下载与 FairPlay 离线解密命令行工具。
+<h1 align="center">iosstore-cli</h1>
 
-## 核心特性
+<p align="center">
+  <strong>100% Pure-Go, Zero-CGO, Zero-Emulator iOS App Store Downloader &amp; Offline FairPlay Decryptor</strong>
+</p>
 
-- **100% 纯 Go 零 CGO**：仅依赖 Go 标准库，无需安装或下载任何闭源框架镜像或 ARM64 指令模拟器。
-- **App Store 完整协议支持**：
-  - 账号登录（支持双因素认证 2FA）、状态查询与注销；
-  - 纯 Go Apple SAP v200 在线握手与请求签名；
-  - 纯 Go Apple ADI 设备认证（支持在线 `StartProvisioning` / `EndProvisioning` / `Synchronize` 及任意合法 `f2` 布局 `492..516B` 的 `adi.pb` 解包）；
-  - 纯 Go FairPlay KBSync 生成（212 字节 `AES-128-ECB` + `MD5` + `AES-128-CBC` + `HMAC-SHA1`，支持 `ent/download` 与标准下载通道）；
-  - 应用历史版本查询、免费应用自动获取许可与 IPA 下载。
-- **FairPlay 离线解密与授权导出**：
-  - 纯 Go `export-auth`：在 Apple 芯片 Mac 上读取本机 `SC Info.sidb` 与硬件标识，导出并加密自校验 `.fpauth` 授权文件；
-  - 纯 Go `decrypt`：基于 `.fpauth` 实现零硬件依赖的离线 FairPlay IPA 解密与 CodeDirectory SHA-1/SHA-256 明文完整性校验。
+<p align="center">
+  <a href="README.md"><strong>English</strong></a> | <a href="README_CN.md">简体中文</a>
+</p>
 
-## 架构概览
+<p align="center">
+  <a href="https://github.com/zhaoboy9692/iosstore-cli-go/releases"><img src="https://img.shields.io/github/v/release/zhaoboy9692/iosstore-cli-go?color=00ADD8" alt="Release" /></a>
+  <img src="https://img.shields.io/badge/Go-1.25%2B-00ADD8?logo=go&logoColor=white" alt="Go 1.25+" />
+  <img src="https://img.shields.io/badge/CGO-0-2ea44f" alt="CGO_ENABLED=0" />
+  <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Linux%20%7C%20Windows-informational" alt="Platforms" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License" /></a>
+</p>
 
-| 模块 | 说明 |
+---
+
+## Overview
+
+`iosstore-cli` is a standalone command-line tool built **entirely with the Go standard library** (`CGO_ENABLED=0`, ~7.4 MB single binary). It implements the complete iOS App Store authentication, signing, download, and offline FairPlay IPA decryption workflow without requiring any C bindings, closed-source framework downloads, or ARM64 emulators.
+
+## Key Features
+
+- **100% Pure Go & Zero CGO**: Depends exclusively on the Go standard library — no emulators, no bytecode VMs, no embedded `.bin`/`.zlib` blobs, and zero runtime framework downloads.
+- **Cross-Platform Single Binary**: Prebuilt releases and `CGO_ENABLED=0` builds for **macOS (Apple Silicon & Intel)**, **Linux (amd64 & arm64)**, and **Windows (amd64 & arm64)**.
+- **Complete App Store Protocol Stack**:
+  - Apple ID login (with 2FA support), account status, and logout;
+  - Pure-Go **Apple SAP v200** certificate verification, handshake, and action signature generation;
+  - Pure-Go **Apple ADI** device provisioning (`StartProvisioning` / `EndProvisioning`), online `Synchronize`, arbitrary valid `f2` (`492..516B`) `adi.pb` unpacking, and `X-Apple-AMD` / `X-Apple-AMD-M` generation;
+  - Pure-Go **212-byte FairPlay KBSync** generator (`AES-128-ECB` + `MD5` + `AES-128-CBC` + `HMAC-SHA1`) supporting `ent/download` and standard download endpoints;
+  - Historical version listing (`versions`), automatic free-app license acquisition, and IPA downloading (`download`).
+- **FairPlay Authorization Export & Offline Decryption**:
+  - Pure-Go `export-auth`: reads local `SC Info.sidb` and burned-in `IOMACAddress` (via macOS IORegistry) on an Apple Silicon Mac to export a self-verified `.fpauth` file;
+  - Pure-Go `decrypt`: offline FairPlay IPA decryption on any platform (macOS / Linux / Windows) with full CodeDirectory SHA-1 & SHA-256 plaintext page verification.
+
+## Architecture
+
+<p align="center">
+  <img src="docs/images/iosstore_cli_architecture.png" alt="iosstore-cli Architecture" width="100%" />
+</p>
+
+| Module | Description |
 | --- | --- |
-| `cmd/iosstore-cli` | 独立 CLI 入口（支持人类可读输出与 `--json` 结构化输出） |
-| `engine` | 会话编排、默认纯 Go 提供方与统一 JSON 调用边界 |
-| `store` | App Store 登录、购置、版本查询、下载与 AMD 挑战协议 |
-| `sap` | 纯 Go SAP v200 证书校验、握手与动作签名 |
-| `adi` | 纯 Go ADI 设备配置、同步、`adi.pb` 解包与 AMD/AMD-M 计算 |
-| `fairplay` | 纯 Go FairPlay KBSync 生成、授权导出/导入、SINF 密钥恢复、IPA 解密与校验 |
-| `core` | 底层 HTTP、Plist/JSON 编解码、密码学与私有文件安全存储 |
+| `cmd/iosstore-cli` | Standalone CLI entry point (human-readable and `--json` structured output) |
+| `engine` | Session orchestration, pure-Go default providers, and unified JSON call boundary |
+| `store` | App Store login, license acquisition, version lookup, download, and AMD challenge protocol |
+| `sap` | Pure-Go SAP v200 certificate validation, handshake, and action signing |
+| `adi` | Pure-Go ADI provisioning, synchronization, `adi.pb` unpacking, and AMD/AMD-M calculation |
+| `fairplay` | Pure-Go 212B KBSync generator, `.fpauth` export/import, SINF key recovery, IPA decryption, and verification |
+| `core` | HTTP client, Plist/JSON/ZIP codecs, crypto helpers, and secure private file storage |
 
-## 快速构建
+### 212-Byte KBSync Cryptographic Pipeline
 
-需要 Go 1.25+：
+<p align="center">
+  <img src="docs/images/iosstore_cli_kbsync_pipeline.png" alt="212-Byte KBSync Pipeline" width="100%" />
+</p>
+
+## Installation
+
+### Prebuilt Binaries
+
+Download the latest archive for your OS/architecture from the [Releases](https://github.com/zhaoboy9692/iosstore-cli-go/releases) page (`darwin`, `linux`, `windows` × `amd64`, `arm64`) and verify with `SHA256SUMS.txt`:
 
 ```bash
-CGO_ENABLED=0 go build -o iosstore-cli ./cmd/iosstore-cli
+shasum -a 256 -c SHA256SUMS.txt --ignore-missing
 ```
 
-运行全量竞态测试：
+### Build from Source
+
+Requires **Go 1.25+**:
+
+```bash
+git clone https://github.com/zhaoboy9692/iosstore-cli-go.git
+cd iosstore-cli-go
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o iosstore-cli ./cmd/iosstore-cli
+```
+
+Run the full race-detector test suite across all modules:
 
 ```bash
 go test -race ./core ./adi ./sap ./fairplay ./store ./engine ./cmd/iosstore-cli
 ```
 
-## 常用命令
+## Usage
+
+All commands support `--json` for machine-readable output.
 
 ```bash
-# 查看运行环境与授权状态
+# Inspect runtime environment and pure-Go provider readiness
 ./iosstore-cli env
 ./iosstore-cli prepare
 
-# 登录 Apple ID（支持 2FA）
+# Sign in to Apple ID (password can also be passed via IOSSTORE_PASSWORD or interactive prompt)
 ./iosstore-cli login <apple-id> --password <password> --code <2fa-code>
 ./iosstore-cli account
 
-# 查询历史版本并下载 IPA
+# List available versions and download an IPA (auto-acquires free app licenses)
 ./iosstore-cli versions <app-id|bundle-id>
 ./iosstore-cli download <app-id|bundle-id> --out ./out
 
-# 在 Apple 芯片 Mac 上导出并校验 FairPlay 授权 (.fpauth)
+# Export and verify FairPlay authorization (.fpauth) on an Apple Silicon Mac
 sudo ./iosstore-cli export-auth -f -o ./authorization.fpauth
 ./iosstore-cli export-auth --verify ./authorization.fpauth
 
-# 导入授权并离线解密 IPA
+# Import authorization and decrypt IPAs offline on any platform
 ./iosstore-cli import-auth ./authorization.fpauth --replace
 ./iosstore-cli decrypt ./out/app.ipa --out ./out/app.decrypted.ipa --report ./out/report.json
 ./iosstore-cli inspect ./out/app.decrypted.ipa
 ```
 
-所有命令均支持 `--json` 以输出结构化 JSON 结果。
+## Acknowledgments
 
-## 致谢 / Acknowledgments
-
-感谢开源社区在 iOS App Store 协议与 FairPlay 格式分析方面所做的研究与贡献，包括但不限于：
+We gratefully acknowledge the open-source and security research community for their foundational work on iOS App Store protocols and FairPlay formats, including:
 
 - [WindySha/iOSStore](https://github.com/WindySha/iOSStore)
-- [ipatool](https://github.com/majd/ipatool) 及相关开源社区项目
-- App Store SAP / ADI 与 FairPlay 协议安全研究社区
+- [ipatool](https://github.com/majd/ipatool) and related open-source projects
+- The App Store SAP / ADI and FairPlay security research community
 
-## 许可证
+## License
 
-本项目基于 [MIT License](LICENSE) 开源。仅供合法的个人研究、应用备份与授权测试使用。
+Released under the [MIT License](LICENSE). Intended solely for lawful personal research, app backup, and authorized security testing.
